@@ -1,0 +1,66 @@
+name: Windows 11 GUI + New Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master, main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Build Explorer UI
+        run: dotnet build Explorer/UI/GodotPCKExplorer.UI.csproj -c Release -o bin/ExplorerUI
+
+      - name: Build Bruteforcer UI
+        run: dotnet build Bruteforcer/UI/PCKBruteforcer.UI.csproj -c Release -o bin/BruteforcerUI
+
+      - name: Clean files
+        shell: powershell
+        run: Get-ChildItem bin -Recurse -Include *.pdb,*.exp,*.lib | Remove-Item -Force
+
+      - name: Create zip archives
+        shell: powershell
+        run: |
+          Compress-Archive -Path bin/ExplorerUI/* -DestinationPath GodotPCKExplorer-UI-Windows.zip -Force
+          Compress-Archive -Path bin/BruteforcerUI/* -DestinationPath PCKBruteforcer-UI-Windows.zip -Force
+
+      - name: Get short commit hash and date
+        id: info
+        shell: bash
+        run: |
+          echo "short_sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
+
+      - name: Create new Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-${{ steps.info.outputs.date }}-${{ github.run_number }}-${{ steps.info.outputs.short_sha }}
+          name: "Windows 11 Build ${{ steps.info.outputs.date }} #${{ github.run_number }} (${{ steps.info.outputs.short_sha }})"
+          body: |
+            Автоматическая сборка от ${{ steps.info.outputs.date }}
+            Номер сборки: #${{ github.run_number }}
+            Коммит: ${{ github.sha }}
+            
+            Содержимое:
+            - GodotPCKExplorer UI
+            - PCK Bruteforcer UI
+          files: |
+            GodotPCKExplorer-UI-Windows.zip
+            PCKBruteforcer-UI-Windows.zip
+          prerelease: false
+          draft: false
